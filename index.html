@@ -4430,13 +4430,17 @@
       }
 
       /**
-       * Planilhas históricas em assets/planilhas/ (cache JS para funcionar sem servidor).
-       * Ao acrescentar novas planilhas aos assets, inclua-as nesta lista em ordem
-       * cronológica. O período do botão "Histórico completo" e os avatares (1º do
+       * Histórico publicado em assets/historico/<id>.js, sem nome, prontuário,
+       * idade exata ou horário de paciente. Gere de novo com:
+       * node assets/historico/build-publico.js
+       * As planilhas .xls ficam só na máquina local.
+       * Ao acrescentar um mês, inclua-o nesta lista em ordem cronológica.
+       * O período do botão "Histórico completo" e os avatares (1º do
        * Top 10 médicos — atendimentos de cada mês / do histórico completo) são
        * derivados automaticamente desta lista — não edite esses dados à mão.
        */
       const HISTORICO_CACHE_DIR = "assets/planilhas/cache/";
+      const HISTORICO_PUBLICO_DIR = "assets/historico/";
       const HISTORICO_MESES = [
         { id: "ago23", file: "1 ago 23.xls", label: "Ago/2023" },
         { id: "set23", file: "2 set 23.xls", label: "Set/2023" },
@@ -4476,6 +4480,8 @@
         { id: "jul26", file: "36 jul 26.xls", label: "Jul/2026" },
         { id: "ago26", file: "37 ago 26.xls", label: "Ago/2026" },
         { id: "set26", file: "38 set 26.xls", label: "Set/2026" },
+        { id: "out26", file: "39 out 26.xls", label: "Out/2026" },
+        { id: "nov26", file: "40 nov 26.xls", label: "Nov/2026" },
       ];
       const HISTORICO_COMPLETO_ID = "__completo__";
       const HISTORICO_TOP_MEDICO_KEY = "dashboard-plantoes:historicoTopMedico:v1";
@@ -4656,6 +4662,55 @@
           name: cached?.name || entry.file,
           buffer: historicoCacheToArrayBuffer(cached),
         };
+      }
+
+      function loadHistoricoPublico(entry) {
+        window.__HISTORICO_PUBLICO__ = window.__HISTORICO_PUBLICO__ || {};
+        const ready = window.__HISTORICO_PUBLICO__[entry.id];
+        if (ready?.data?.plantoes) return Promise.resolve(ready);
+        return new Promise((resolve, reject) => {
+          const src = HISTORICO_PUBLICO_DIR + entry.id + ".js";
+          const finish = () => {
+            const data = window.__HISTORICO_PUBLICO__[entry.id];
+            if (data?.data?.plantoes) resolve(data);
+            else
+              reject(
+                new Error(
+                  `Histórico público inválido para ${entry.label} (${entry.id}).`,
+                ),
+              );
+          };
+          const existing = document.querySelector(
+            `script[data-historico-publico="${entry.id}"]`,
+          );
+          if (existing) {
+            if (window.__HISTORICO_PUBLICO__[entry.id]?.data?.plantoes) {
+              resolve(window.__HISTORICO_PUBLICO__[entry.id]);
+              return;
+            }
+            existing.addEventListener("load", finish);
+            existing.addEventListener("error", () =>
+              reject(
+                new Error(
+                  `Falha ao carregar ${entry.label}. Arquivo esperado: ${src}`,
+                ),
+              ),
+            );
+            return;
+          }
+          const script = document.createElement("script");
+          script.src = src;
+          script.async = true;
+          script.dataset.historicoPublico = entry.id;
+          script.onload = finish;
+          script.onerror = () =>
+            reject(
+              new Error(
+                `Falha ao carregar ${entry.label}. Verifique se existe ${src}`,
+              ),
+            );
+          document.head.appendChild(script);
+        });
       }
 
       /* ——— UI ——— */
@@ -7400,8 +7455,7 @@
           const toLoad = needCompleto ? HISTORICO_MESES : missingMonths;
           for (const entry of toLoad) {
             try {
-              const { name, buffer } = await fetchHistoricoFile(entry);
-              const payload = await processarArrayBuffer(buffer, name);
+              const payload = await loadHistoricoPublico(entry);
               const ranked = buildHistoricoTopAtendimentos(
                 payload?.data?.plantoes || [],
                 null,
@@ -7509,8 +7563,7 @@
         const entry = HISTORICO_MESES.find((m) => m.id === monthId);
         if (!entry) throw new Error("Mês histórico inválido.");
         setHistoricoStatus(`Carregando ${entry.label}…`);
-        const { name, buffer } = await fetchHistoricoFile(entry);
-        return processarArrayBuffer(buffer, name);
+        return loadHistoricoPublico(entry);
       }
 
       async function carregarHistoricoCompleto() {
@@ -7520,8 +7573,7 @@
           setHistoricoStatus(
             `Carregando histórico completo (${i + 1}/${HISTORICO_MESES.length}): ${entry.label}…`,
           );
-          const { name, buffer } = await fetchHistoricoFile(entry);
-          payloads.push(await processarArrayBuffer(buffer, name));
+          payloads.push(await loadHistoricoPublico(entry));
         }
         return mergeHistoricoPayloads(payloads, "Histórico completo");
       }

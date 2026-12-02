@@ -1,5 +1,5 @@
 # Dashboard UPA
 
-Dashboard de produtividade de plantões. Abra a página, carregue a planilha do mês e veja os indicadores.
+Dashboard de produtividade de plantões da UPA Tiago Cardoso Santos. O histórico mensal abre direto na página, a partir de `assets/historico/`.
 
-Este repositório **não inclui** as planilhas históricas: elas contém dados de pacientes e não devem ficar públicas.
+Cada mês traz totais por médico, gráficos e a corrida de pontos. Não inclui nome, prontuário, idade exata nem horário de paciente. As planilhas originais não estão neste repositório.
